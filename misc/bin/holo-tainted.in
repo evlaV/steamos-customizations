@@ -19,6 +19,8 @@ import argparse
 import subprocess
 import re
 import glob
+import os
+import stat
 
 def read_manifest(lines):
     for line in lines:
@@ -101,13 +103,39 @@ def get_overlays():
         if typ == "overlay":
             yield mountpoint
 
+def try_stat(path):
+    try:
+     return os.stat(path)
+    except FileNotFoundError:
+        return None
+    except PermissionError:
+        return None
+
+def is_whiteout(s):
+    # https://docs.kernel.org/filesystems/overlayfs.html#whiteouts-and-opaque-directories
+    # NB: there is also xattrs that have semantics for overlayfs
+    # in the hope that we do not use those, and for simplicities sake,
+    # we do not look at xattrs at all.
+    return stat.S_ISCHR(s.st_mode) and s.st_size == 0
+
 def list_overlaid_files():
     for (dev, prefix, typ, attrs) in get_overlays():
         print("")
-        print(f"Modified or added files in {prefix}:")
+        print(f"Files modified or added in {prefix}:")
+        # NB: cannot think of a way to disambiguate modifed from added?
         path = re.match(r"/new_root(.*)", attrs["upperdir"])[1]
         for file in glob.iglob(path + "/**/*", recursive=True):
-            print("   ", file.replace(path, prefix))
+            s = try_stat(file)
+            if s and not (is_whiteout(s) or stat.S_ISDIR(s.st_mode)):
+                print("   ", file.replace(path, prefix))
+        
+        print("")
+        print(f"Files deleted from {prefix}:")
+        path = re.match(r"/new_root(.*)", attrs["upperdir"])[1]
+        for file in glob.iglob(path + "/**/*", recursive=True):
+            s = try_stat(file)
+            if s and is_whiteout(s):
+                print("   ", file.replace(path, prefix))
 
 
 if __name__ == "__main__":
