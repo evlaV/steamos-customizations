@@ -21,6 +21,7 @@ import re
 import glob
 import os
 import stat
+import sys
 
 def read_manifest(lines):
     for line in lines:
@@ -109,33 +110,66 @@ def try_stat(path):
     except FileNotFoundError:
         return None
     except PermissionError:
+        print(f"Cannot stat {path}: insufficient permissions", file=sys.stderr)
         return None
 
-def is_whiteout(s):
-    # https://docs.kernel.org/filesystems/overlayfs.html#whiteouts-and-opaque-directories
-    # NB: there is also xattrs that have semantics for overlayfs
-    # in the hope that we do not use those, and for simplicities sake,
-    # we do not look at xattrs at all.
-    return stat.S_ISCHR(s.st_mode) and s.st_size == 0
+def getfattr(name, path):
+    getfattr = subprocess.run(
+        ["getfattr", "--absolute-names", "--only-values", "-n", name, path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        encoding="utf-8",
+        check=False
+    )
+    if getfattr.returncode == 0:
+        return getfattr.stdout
 
 def list_overlaid_files():
+    if os.geteuid() != 0:
+        print(
+            "Warning: reading overlay xattrs requires elevated permissions, "
+            "results may be incomplete",
+            file=sys.stderr
+        )
     for (dev, prefix, typ, attrs) in get_overlays():
-        print("")
-        print(f"Files modified or added in {prefix}:")
-        # NB: cannot think of a way to disambiguate modifed from added?
         path = re.match(r"/new_root(.*)", attrs["upperdir"])[1]
-        for file in glob.iglob(path + "/**/*", recursive=True):
-            s = try_stat(file)
-            if s and not (is_whiteout(s) or stat.S_ISDIR(s.st_mode)):
-                print("   ", file.replace(path, prefix))
+        subpaths = sorted(list(glob.iglob(path + "/**/*", recursive=True)))
+        directories = set()
+        whiteout = set()
+        opaque = set()
+        for subpath in subpaths:
+            s = try_stat(subpath)
+            if not s:
+                continue
+            # https://docs.kernel.org/filesystems/overlayfs.html#whiteouts-and-opaque-directories
+            if stat.S_ISDIR(s.st_mode):
+                directories.add(subpath)
+            if (
+                stat.S_ISCHR(s.st_mode) and s.st_size == 0 or
+                getfattr("trusted.overlay.whiteout", subpath)
+            ):
+                whiteout.add(subpath)
+            if getfattr("trusted.overlay.opaque", subpath):
+                opaque.add(subpath)
+            
+        print("")
+        print(f"Modified or added in {prefix}:")
+        # NB: cannot think of a way to disambiguate modifed from added?
+        for subpath in subpaths:
+            if (
+                subpath not in whiteout and
+                (subpath not in directories or subpath in opaque)
+            ):
+                print("   ", subpath.replace(path, prefix))
         
         print("")
-        print(f"Files deleted from {prefix}:")
-        path = re.match(r"/new_root(.*)", attrs["upperdir"])[1]
-        for file in glob.iglob(path + "/**/*", recursive=True):
-            s = try_stat(file)
-            if s and is_whiteout(s):
-                print("   ", file.replace(path, prefix))
+        print(f"Deleted from {prefix}:")
+        for subpath in subpaths:
+            if (
+                subpath in whiteout or
+                (subpath in directories and subpath in opaque)
+            ):
+                print("   ", subpath.replace(path, prefix))
 
 
 if __name__ == "__main__":
