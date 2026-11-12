@@ -278,7 +278,7 @@ cleanup_chroot_at() {
     umount $dir/dev  || :
     umount $dir      || :
 
-    rmdir $dir
+    rmdir $dir || :
 }
 
 CHROOTDIR=$(mktemp -d)
