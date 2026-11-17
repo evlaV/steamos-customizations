@@ -9,7 +9,9 @@ directory=/etc/rauc/trusted_keys/
 
 [casync]
 tmppath=/tmp
-install-args=--seed @atomupd_vardir@/rootfs.caibx --config /etc/desync/config.json --in-place --error-retry 35 --regenerate-invalid-seeds
+# -n -1: let desync choose the number of goroutines dynamically, the
+# default of 10 is not enough to saturate the bandwidth
+install-args=--seed @atomupd_vardir@/rootfs.caibx --config /etc/desync/config.json --in-place --error-retry 35 --regenerate-invalid-seeds -n -1
 use-desync=true
 
 [handlers]
