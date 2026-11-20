@@ -10,6 +10,9 @@
 [Unit]
 Description=Create UID 1000 homedir on first boot/after factory reset
 Before=systemd-user-sessions.service
+After=home.mount
+ConditionPathIsMountPoint=/home
+ConditionPathIsReadWrite=/home
 
 [Service]
 Type=oneshot
