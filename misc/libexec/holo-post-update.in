@@ -14,7 +14,7 @@
 #  or (at your option) any later version.
 
 # This script is run on the first boot after an OS update.
-# See steamos-post-update.service for details.
+# See holo-post-update.service for details.
 
 # Clean the pacman cache from the previous OS version.
 # Otherwise installing packages can fail due to invalid signatures.
