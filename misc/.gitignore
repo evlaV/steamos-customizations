@@ -14,9 +14,9 @@ bin/holo-unminimize
 libexec/holo-cfs-debugfs-settings
 libexec/holo-create-homedir
 libexec/holo-create-swapfile
-libexec/steamos-finish-oobe-migration
+libexec/holo-finish-oobe-migration
 systemd/etc.mount
 systemd/holo-cfs-debugfs-tunings.service
 systemd/holo-create-homedir.service
 systemd/holo-dump-info.service
-systemd/steamos-finish-oobe-migration.service
+systemd/holo-finish-oobe-migration.service
